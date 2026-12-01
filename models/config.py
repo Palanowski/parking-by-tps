@@ -49,13 +49,13 @@ def send_email(date):
     """
     files = ["relatorio", "relatorio_divergente","login", "ponto"]
     msg = MIMEMultipart()
-    msg["From"] = "palanowski@gmail.com"
-    msg["To"] = "estacionamentocosteira@gmail.com"
+    msg["From"] = ""
+    msg["To"] = ""
     msg["Subject"] = f"Relatório {date}"
     msg.attach(MIMEText(f"Relatório em anexo referente ao dia {date}", "plain"))
 
     for file in files:
-        file_path = f"/home/estacionamento/Documentos/parking-by-tps/output/{file}_{date}.csv"
+        file_path = f""
         with open(file_path, "rb") as file:
             part = MIMEApplication(file.read(), Name=basename(file_path))
             part['Content-Disposition'] = 'attachment; filename="%s"' % basename(file_path)
@@ -64,10 +64,10 @@ def send_email(date):
     try:
         server = smtplib.SMTP("smtp.gmail.com", 587)
         server.starttls()
-        server.login("palanowski@gmail.com", "dytg kvmw prmo khkq")
+        server.login("", "")
 
         text = msg.as_string()
-        server.sendmail("palanowski@gmail.com", "estacionamentocosteira@gmail.com", text)
+        server.sendmail("", "", text)
         for file in files:
             file_path = f"/home/estacionamento/Documentos/parking-by-tps/output/{file}_{date}.csv"
             if os.path.isfile(file_path):

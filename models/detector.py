@@ -10,11 +10,7 @@ import atexit
 import logging
 import subprocess
 import sys
-import logging
 from datetime import datetime
-from parkocr import Detector
-from models.parking import get_parking_by_plate, update_parking, calc_exit_status, insert_exit_plate_time
-from schemas.parking import UpdateParkingModel
 
 from models.lpr.config import PROJECT_ROOT
 
@@ -30,6 +26,7 @@ def on_plate_detected(plate: str) -> None:
         insert_exit_plate_time,
         update_parking,
     )
+    from schemas.parking import UpdateParkingModel
 
     key = plate[3:]  # as 3 letras iniciais são desconsideradas de propósito
     now = datetime.now()
@@ -41,28 +38,35 @@ def on_plate_detected(plate: str) -> None:
 
     status = "NORMAL"
     if parking["status"] in ("FINALIZADO", "DESISTENCIA"):
-        delta_time = datetime.strptime(parking["delta_time"], "%H:%M:%S")
-        status = calc_exit_status(delta_time, parking["entry_time"], now)
+        status = calc_exit_status(_paid_hours(parking["delta_time"]), parking["entry_time"], now)
     elif parking["status"] in ("EM ABERTO", "RETORNO"):
         status = "DIVERGENTE"
-    update_parking(key, exit_plate_time=now.time(), exit_status=status)
+    update_parking(key, UpdateParkingModel(exit_plate_time=now.time(), exit_status=status))
     log.info("Saída %s registrada -> %s", plate, status)
 
 
-def on_plate_detected(plate: str):
-    now = datetime.now()
-    parking = get_parking_by_plate(plate[3:])
-    if parking:
-        if parking.status == "FINALIZADO":
-            status = calc_exit_status(parking["delta_time"], parking["entry_time"], now)
-        elif parking.status in ["EM ABERTO", "RETORNO"]:
-            status = "DIVERGENTE"
-        update_parking(plate[3:], UpdateParkingModel(
-            exit_plate_time=now,
-            exit_status=status
-        ))
-    else:
-        insert_exit_plate_time(plate[3:], now, "DIVERGENTE")
+def _paid_hours(delta_time) -> int:
+    """Horas cobradas a partir do tempo de permanência (time ou "HH:MM:SS"):
+    no mínimo 1, e +1 se passou 6 minutos ou mais da hora cheia."""
+    if isinstance(delta_time, str):
+        delta_time = datetime.strptime(delta_time, "%H:%M:%S").time()
+    hours = max(delta_time.hour, 1)
+    if delta_time.minute >= 6:
+        hours += 1
+    return hours
+
+
+def start_detector() -> subprocess.Popen:
+    """Inicia o processo leitor (uma única vez). Reinicia se ele tiver morrido."""
+    global _process
+    if _process is not None and _process.poll() is None:
+        return _process
+    _process = subprocess.Popen(
+        [sys.executable, "-m", "models.lpr"],
+        cwd=PROJECT_ROOT,
+    )
+    log.info("Leitor de placas iniciado (pid %s)", _process.pid)
+    return _process
 
 
 def stop_detector() -> None:
